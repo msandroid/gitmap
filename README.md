@@ -1,5 +1,7 @@
 # gitmap
 
+![Overview: gitmap maps GitHub repositories in 3D by language, field, and quality](docs/overview.jpg)
+
 Map popular GitHub repositories in 3D by **language**, **field**, and **quality**.
 
 ## Dataset

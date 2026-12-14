@@ -1,0 +1,27 @@
+---
+description: Always attach a diagram illustration when creating a repository
+alwaysApply: true
+---
+
+# Repository overview illustration (required)
+
+When creating a new GitHub (or other host) repository, **always** ship a visual diagram so a first-time visitor can understand what the repo is in seconds.
+
+## Required artifacts
+
+1. Generate one overview illustration (diagram / explanatory artwork) that shows the product idea, data flow, or core concept.
+2. Save it under `docs/` or `assets/` (preferred: `docs/overview.png` or `assets/overview.png`).
+3. Embed it near the top of the root `README.md` (above long prose), with a short English alt text.
+4. Do this in the same change set as the initial commit / first push whenever possible. If the repo already exists without one, add it before calling the repo “done”.
+
+## Illustration requirements
+
+- Explain **what this repository is**, not decorative branding alone.
+- Prefer a clear diagram: axes, layers, pipeline, architecture, or map metaphor.
+- Keep labels short and in English when the README UI copy is English.
+- One primary image is enough; avoid a collage of many competing graphics.
+
+## Do not
+
+- Create or push an empty / content-only repo without the overview image.
+- Rely on Mermaid-only if an attached image is expected for the README hero understanding (Mermaid may supplement, not replace the illustration).
