@@ -1,0 +1,4 @@
+# GitHub Linguist: treat .m in this repo as MATLAB (not Objective-C)
+*.m linguist-language=MATLAB
+matlab/** linguist-detectable=true
+matlab/** linguist-language=MATLAB

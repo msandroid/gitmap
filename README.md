@@ -4,6 +4,12 @@
 
 Map popular GitHub repositories in 3D by **language**, **field**, and **quality**.
 
+| Path | Role |
+| --- | --- |
+| [`matlab/`](matlab/) | MATLAB 3D plotting (`plot_gitmap_3d`, `demo_gitmap`) |
+| [`data/`](data/) | Repository snapshot CSV / JSONL |
+| [`docs/overview.jpg`](docs/overview.jpg) | Overview illustration |
+
 ## Dataset
 
 - Local snapshot: `data/github_repos_by_language.jsonl` / `.csv`
