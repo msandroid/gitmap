@@ -6,9 +6,19 @@ Map popular GitHub repositories in 3D by **language**, **field**, and **quality*
 
 | Path | Role |
 | --- | --- |
-| [`matlab/`](matlab/) | MATLAB 3D plotting (`plot_gitmap_3d`, `demo_gitmap`) |
+| [`app/`](app/) | Minimal static web app (no build, no deps) |
+| [`matlab/`](matlab/) | MATLAB linked 2D+3D plotting (`plot_gitmap_linked`) |
 | [`data/`](data/) | Repository snapshot CSV / JSONL |
 | [`docs/overview.jpg`](docs/overview.jpg) | Overview illustration |
+
+## App (lightest)
+
+```bash
+cd app
+python3 -m http.server 8080
+```
+
+Open http://localhost:8080 — vanilla HTML/JS only (`index.html` + `data.json`).
 
 ## Dataset
 
@@ -25,18 +35,25 @@ Map popular GitHub repositories in 3D by **language**, **field**, and **quality*
 
 ## MATLAB
 
+Primary comparison is **2D facets by language** (field × quality). 3D is a secondary overview. Colors use the Okabe-Ito palette.
+
 ```matlab
 addpath('matlab')
-plot_gitmap_3d                          % all languages
-plot_gitmap_3d('Language', 'Python')    % one language
-demo_gitmap                             % opens both views
+plot_gitmap_linked                      % recommended: 2D + 3D + table
+plot_gitmap_2d_facets                   % 2D only
+plot_gitmap_3d                          % 3D only
+demo_gitmap                             % opens linked view
 ```
 
-- `matlab/load_gitmap_data.m` — load CSV
-- `matlab/plot_gitmap_3d.m` — 3D scatter (X=language, Y=field, Z=quality)
-- `matlab/demo_gitmap.m` — quick demo
+| File | Role |
+| --- | --- |
+| `plot_gitmap_linked.m` | Linked 2D facets + 3D + data table |
+| `plot_gitmap_2d_facets.m` | Primary 2D view |
+| `plot_gitmap_3d.m` | Secondary 3D overview |
+| `gitmap_okabe_ito.m` | Color-vision-friendly categorical colors |
+| `load_gitmap_data.m` | CSV loader |
 
-Click a point in the figure to see repo details.
+Click a point or select a table row to highlight the same repo across views.
 
 ## Notes
 

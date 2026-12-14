@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gitmap</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --ink: #1c1b19;
+    --muted: #6b6560;
+    --line: #d9d3c8;
+    --panel: #fffdf8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 14px/1.45 system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+  }
+  header {
+    padding: 16px 20px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  header p {
+    margin: 4px 0 0;
+    color: var(--muted);
+    max-width: 52rem;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: end;
+    padding: 10px 20px;
+  }
+  label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  select, button {
+    font: inherit;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+  button { cursor: pointer; }
+  main {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 12px;
+    padding: 0 20px 20px;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+  }
+  section {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+    min-width: 0;
+  }
+  section h2 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  #facets {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px;
+  }
+  .facet {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px;
+  }
+  .facet h3 {
+    margin: 0 0 4px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+  #view3d { touch-action: none; cursor: grab; }
+  #view3d:active { cursor: grabbing; }
+  .table-wrap { overflow: auto; max-height: 280px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  th, td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 600; }
+  tr { cursor: pointer; }
+  tr:hover, tr.active { background: #efe8dc; }
+  #detail {
+    min-height: 1.2em;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 0 20px 16px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>gitmap</h1>
+  <p>Map GitHub repositories by language, field, and quality. Primary view is 2D facets; 3D is overview only.</p>
+</header>
+<div class="bar">
+  <label>Language
+    <select id="lang"></select>
+  </label>
+  <button type="button" id="reset">Reset selection</button>
+</div>
+<main>
+  <section>
+    <h2>Primary — field × quality by language</h2>
+    <div id="facets"></div>
+  </section>
+  <div style="display:grid; gap:12px; min-width:0;">
+    <section>
+      <h2>Secondary — 3D overview (drag to rotate)</h2>
+      <canvas id="view3d" width="640" height="400" aria-label="3D overview scatter"></canvas>
+    </section>
+    <section>
+      <h2>Data</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Repo</th><th>Lang</th><th>Field</th><th>Quality</th><th>Stars</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+<p id="detail">Select a point or table row.</p>
+<script>
+const OKABE = [
+  '#0072B2','#E69F00','#009E73','#CC79A7','#56B4E9','#D55E00','#F0E442','#000000'
+];
+
+let DATA = [];
+let selected = null;
+let yaw = 0.7, pitch = 0.45;
+
+const $ = (id) => document.getElementById(id);
+
+function languages(rows) {
+  return [...new Set(rows.map(r => r.language))].sort();
+}
+function fields(rows) {
+  return [...new Set(rows.map(r => r.field))].sort();
+}
+function colorOf(lang, langs) {
+  return OKABE[langs.indexOf(lang) % OKABE.length];
+}
+function filtered() {
+  const v = $('lang').value;
+  return v === 'all' ? DATA : DATA.filter(r => r.language === v);
+}
+
+function setDetail(r) {
+  selected = r ? r.repo : null;
+  $('detail').textContent = r
+    ? `${r.repo} · ${r.language} · ${r.field} · quality ${r.quality} · stars ${r.stars.toLocaleString()}`
+    : 'Select a point or table row.';
+  drawAll();
+}
+
+function drawFacet(canvas, rows, lang, allFields, langs) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth || 240;
+  const h = 160;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const pad = { l: 28, r: 8, t: 8, b: 36 };
+  const iw = w - pad.l - pad.r;
+  const ih = h - pad.t - pad.b;
+  ctx.strokeStyle = '#d9d3c8';
+  ctx.fillStyle = '#6b6560';
+  ctx.font = '10px system-ui';
+  // axes
+  ctx.beginPath();
+  ctx.moveTo(pad.l, pad.t);
+  ctx.lineTo(pad.l, pad.t + ih);
+  ctx.lineTo(pad.l + iw, pad.t + ih);
+  ctx.stroke();
+  ctx.fillText('0', 4, pad.t + ih);
+  ctx.fillText('100', 0, pad.t + 8);
+  allFields.forEach((f, i) => {
+    const x = pad.l + ((i + 0.5) / allFields.length) * iw;
+    ctx.save();
+    ctx.translate(x, pad.t + ih + 10);
+    ctx.rotate(-0.6);
+    ctx.fillText(f, 0, 0);
+    ctx.restore();
+  });
+  const subset = rows.filter(r => r.language === lang);
+  subset.forEach(r => {
+    const fi = allFields.indexOf(r.field);
+    const x = pad.l + ((fi + 0.5) / allFields.length) * iw + (Math.sin(r.stars) * 4);
+    const y = pad.t + ih - (r.quality / 100) * ih;
+    const rad = 3 + Math.log10(Math.max(r.stars, 1));
+    ctx.beginPath();
+    ctx.fillStyle = colorOf(lang, langs);
+    ctx.globalAlpha = selected && selected !== r.repo ? 0.25 : 0.9;
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+    if (selected === r.repo) {
+      ctx.strokeStyle = '#1c1b19';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  });
+  canvas._hits = subset.map(r => {
+    const fi = allFields.indexOf(r.field);
+    const x = pad.l + ((fi + 0.5) / allFields.length) * iw + (Math.sin(r.stars) * 4);
+    const y = pad.t + ih - (r.quality / 100) * ih;
+    return { r, x, y };
+  });
+}
+
+function drawFacets() {
+  const rows = filtered();
+  const langs = languages(DATA);
+  const fs = fields(DATA);
+  const showLangs = $('lang').value === 'all' ? langs : [$('lang').value];
+  const box = $('facets');
+  box.innerHTML = '';
+  showLangs.forEach(lang => {
+    const wrap = document.createElement('div');
+    wrap.className = 'facet';
+    wrap.innerHTML = `<h3>${lang}</h3>`;
+    const c = document.createElement('canvas');
+    c.setAttribute('aria-label', `Facet for ${lang}`);
+    wrap.appendChild(c);
+    box.appendChild(wrap);
+    // force layout width
+    requestAnimationFrame(() => {
+      drawFacet(c, rows, lang, fs, langs);
+      c.onclick = (ev) => {
+        const rect = c.getBoundingClientRect();
+        const x = ev.clientX - rect.left;
+        const y = ev.clientY - rect.top;
+        let best = null, bestD = 64;
+        (c._hits || []).forEach(h => {
+          const d = (h.x - x) ** 2 + (h.y - y) ** 2;
+          if (d < bestD) { bestD = d; best = h.r; }
+        });
+        if (best) setDetail(best);
+      };
+    });
+  });
+}
+
+function project(p, w, h) {
+  const cx = w / 2, cy = h / 2, s = Math.min(w, h) * 0.28;
+  let x = p[0], y = p[1], z = p[2];
+  const cyA = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  let x1 = x * cyA - z * sy;
+  let z1 = x * sy + z * cyA;
+  let y1 = y * cp - z1 * sp;
+  let z2 = y * sp + z1 * cp;
+  return { x: cx + x1 * s, y: cy - y1 * s, z: z2, r: p.r };
+}
+
+function draw3d() {
+  const canvas = $('view3d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth || 640;
+  const h = 320;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const rows = filtered();
+  const langs = languages(DATA);
+  const fs = fields(DATA);
+  const pts = rows.map(r => ({
+    0: (langs.indexOf(r.language) / Math.max(langs.length - 1, 1)) * 2 - 1,
+    1: (r.quality / 100) * 2 - 1,
+    2: (fs.indexOf(r.field) / Math.max(fs.length - 1, 1)) * 2 - 1,
+    r
+  }));
+  // axes
+  const axes = [
+    [[-1,-1,-1],[1,-1,-1],'Language'],
+    [[-1,-1,-1],[-1,1,-1],'Quality'],
+    [[-1,-1,-1],[-1,-1,1],'Field']
+  ];
+  ctx.strokeStyle = '#cfc7bb';
+  ctx.fillStyle = '#6b6560';
+  ctx.font = '11px system-ui';
+  axes.forEach(([a,b,label]) => {
+    const A = project({0:a[0],1:a[1],2:a[2]}, w, h);
+    const B = project({0:b[0],1:b[1],2:b[2]}, w, h);
+    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    ctx.fillText(label, B.x + 4, B.y);
+  });
+  const projected = pts.map(p => {
+    const q = project(p, w, h);
+    q.rad = 3 + Math.log10(Math.max(p.r.stars, 1));
+    return q;
+  }).sort((a, b) => a.z - b.z);
+  projected.forEach(p => {
+    ctx.beginPath();
+    ctx.fillStyle = colorOf(p.r.language, langs);
+    ctx.globalAlpha = selected && selected !== p.r.repo ? 0.2 : 0.9;
+    ctx.arc(p.x, p.y, p.rad, 0, Math.PI * 2);
+    ctx.fill();
+    if (selected === p.r.repo) {
+      ctx.strokeStyle = '#1c1b19';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  });
+  canvas._hits = projected;
+}
+
+function drawTable() {
+  const rows = filtered().slice().sort((a, b) => b.stars - a.stars);
+  const tb = $('tbody');
+  tb.innerHTML = rows.map(r => `
+    <tr data-repo="${r.repo}" class="${selected === r.repo ? 'active' : ''}">
+      <td>${r.repo}</td>
+      <td>${r.language}</td>
+      <td>${r.field}</td>
+      <td>${r.quality}</td>
+      <td>${r.stars.toLocaleString()}</td>
+    </tr>`).join('');
+  tb.querySelectorAll('tr').forEach(tr => {
+    tr.onclick = () => {
+      const r = DATA.find(d => d.repo === tr.dataset.repo);
+      if (r) setDetail(r);
+    };
+  });
+}
+
+function drawAll() {
+  drawFacets();
+  draw3d();
+  drawTable();
+}
+
+function bind3d() {
+  const canvas = $('view3d');
+  let drag = false, lx = 0, ly = 0, moved = 0;
+  canvas.addEventListener('pointerdown', e => {
+    drag = true; moved = 0; lx = e.clientX; ly = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointerup', e => {
+    drag = false;
+    if (moved > 6) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let best = null, bestD = 36;
+    (canvas._hits || []).forEach(h => {
+      const d = (h.x - x) ** 2 + (h.y - y) ** 2;
+      if (d < bestD) { bestD = d; best = h.r; }
+    });
+    if (best) setDetail(best);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - lx, dy = e.clientY - ly;
+    moved += Math.hypot(dx, dy);
+    yaw += dx * 0.01;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch + dy * 0.01));
+    lx = e.clientX; ly = e.clientY;
+    draw3d();
+  });
+}
+
+async function boot() {
+  const res = await fetch('data.json');
+  DATA = await res.json();
+  const sel = $('lang');
+  sel.innerHTML = `<option value="all">All</option>` +
+    languages(DATA).map(l => `<option value="${l}">${l}</option>`).join('');
+  sel.onchange = () => { selected = null; drawAll(); };
+  $('reset').onclick = () => { selected = null; drawAll(); };
+  bind3d();
+  window.addEventListener('resize', drawAll);
+  drawAll();
+}
+boot();
+</script>
+</body>
+</html>

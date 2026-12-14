@@ -41,8 +41,8 @@ function plot_gitmap_3d(varargin)
     z = T.quality_score;
     sizes = 36 + 40 * log10(max(T.stars, 1));
 
-    % Stable colors per language
-    cmap = lines(max(numel(languages), 1));
+    % Okabe-Ito colors per language (color-vision friendly)
+    cmap = gitmap_okabe_ito(numel(languages));
     [~, langIdx] = ismember(T.language, languages);
     colors = cmap(langIdx, :);
 
